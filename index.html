@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TalentRadar — Job Feed Aggregator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#07070d;--surface:#0e0e17;--surface-raised:#141420;--surface-hover:#1a1a2a;
+  --border:#1e1e30;--border-light:#2a2a40;
+  --accent:#f59e0b;--accent-dim:rgba(245,158,11,.15);--accent-glow:rgba(245,158,11,.08);
+  --success:#10b981;--success-dim:rgba(16,185,129,.15);
+  --warning:#f59e0b;--error:#ef4444;--error-dim:rgba(239,68,68,.15);
+  --info:#3b82f6;--info-dim:rgba(59,130,246,.15);
+  --text-primary:#e8e6e3;--text-secondary:#a1a1aa;--text-muted:#5a5a6e;
+  --font-display:'Syne',sans-serif;--font-mono:'DM Mono',monospace;
+  --sidebar-w:240px;--topbar-h:60px;--radius:8px;--radius-lg:12px;
+}
+html{font-size:14px;-webkit-font-smoothing:antialiased}
+body{font-family:var(--font-mono);background:var(--bg);color:var(--text-primary);display:flex;min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.03'/%3E%3C/svg%3E");pointer-events:none;z-index:9999}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.sidebar{position:fixed;top:0;left:0;width:var(--sidebar-w);height:100vh;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:100}
+.sidebar-brand{padding:20px 18px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border)}
+.brand-icon{flex-shrink:0}
+.brand-text{display:flex;flex-direction:column}
+.brand-name{font-family:var(--font-display);font-weight:700;font-size:1.1rem;color:var(--text-primary);letter-spacing:-.02em}
+.brand-sub{font-size:.7rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.1em}
+.sidebar-nav{flex:1;padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--radius);color:var(--text-secondary);font-size:.9rem;cursor:pointer;transition:all .15s ease;text-decoration:none;border:none;background:none;width:100%;text-align:left;font-family:var(--font-mono)}
+.nav-item:hover{background:var(--surface-hover);color:var(--text-primary)}
+.nav-item.active{background:var(--accent-dim);color:var(--accent)}
+.nav-item svg{flex-shrink:0}
+.sidebar-footer{padding:16px 14px;border-top:1px solid var(--border)}
+.btn-trigger{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;background:var(--accent);color:var(--bg);border:none;border-radius:var(--radius);font-family:var(--font-display);font-weight:600;font-size:.85rem;cursor:pointer;transition:all .2s ease}
+.btn-trigger:hover{background:#d97706;transform:translateY(-1px);box-shadow:0 4px 20px var(--accent-dim)}
+.btn-trigger.loading{opacity:.6;pointer-events:none}
+.sidebar-version{text-align:center;font-size:.7rem;color:var(--text-muted);margin-top:10px}
+.main-content{margin-left:var(--sidebar-w);flex:1;min-height:100vh;display:flex;flex-direction:column}
+.top-bar{height:var(--topbar-h);padding:0 32px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:50}
+.page-title{font-family:var(--font-display);font-weight:700;font-size:1.3rem;letter-spacing:-.02em}
+.status-indicator{display:flex;align-items:center;gap:8px}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--success);box-shadow:0 0 8px var(--success);animation:pulse-dot 2s infinite}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.5}}
+.status-text{font-size:.8rem;color:var(--text-muted)}
+.content-area{flex:1;padding:28px 32px;display:flex;flex-direction:column;gap:24px}
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px 20px;opacity:0;animation:fadeUp .5s ease forwards}
+.stat-label{font-size:.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.stat-value{font-family:var(--font-display);font-weight:800;font-size:2rem;color:var(--text-primary);line-height:1;margin-bottom:6px}
+.stat-sub{font-size:.75rem;color:var(--text-muted)}
+.charts-row{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px 20px;opacity:0;animation:fadeUp .5s ease forwards}
+.chart-title{font-family:var(--font-display);font-weight:600;font-size:1rem;margin-bottom:16px;color:var(--text-secondary)}
+.chart-container{height:220px;position:relative}
+.section-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;opacity:0;animation:fadeUp .5s ease forwards}
+.section-header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border)}
+.section-title{font-family:var(--font-display);font-weight:600;font-size:1rem}
+.table-wrapper{overflow-x:auto}
+.data-table{width:100%;border-collapse:collapse}
+.data-table thead th{text-align:left;padding:10px 16px;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);border-bottom:1px solid var(--border);white-space:nowrap;font-weight:500}
+.data-table tbody td{padding:12px 16px;font-size:.85rem;border-bottom:1px solid var(--border);vertical-align:middle}
+.data-table tbody tr{transition:background .1s ease}
+.data-table tbody tr:hover{background:var(--surface-hover)}
+.data-table tbody tr:last-child td{border-bottom:none}
+.job-title-cell{font-weight:500;color:var(--text-primary);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.truncate-cell{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+.badge-success{background:var(--success-dim);color:var(--success)}
+.badge-warning{background:var(--accent-dim);color:var(--accent)}
+.badge-error{background:var(--error-dim);color:var(--error)}
+.badge-info{background:var(--info-dim);color:var(--info)}
+.badge-source{background:rgba(139,92,246,.12);color:#a78bfa}
+.tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:.7rem;background:var(--surface-raised);color:var(--text-secondary);border:1px solid var(--border);margin:1px 2px}
+.tag-accent{background:var(--accent-dim);color:var(--accent);border-color:rgba(245,158,11,.2)}
+.tag-lg{padding:5px 12px;font-size:.8rem;margin:3px}
+.mono{font-family:var(--font-mono)}.muted{color:var(--text-muted)}.highlight{color:var(--success)}.err{color:var(--error)}
+.empty-state{text-align:center;padding:40px 20px;color:var(--text-muted);font-style:italic}
+.link-arrow{font-size:.8rem}.link-arrow::after{content:' \2192'}
+.search-box input{background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--radius);padding:6px 12px;color:var(--text-primary);font-family:var(--font-mono);font-size:.8rem;outline:none;width:240px;transition:border-color .2s}
+.search-box input:focus{border-color:var(--accent)}
+.search-box input::placeholder{color:var(--text-muted)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:var(--radius);font-family:var(--font-display);font-weight:600;font-size:.85rem;border:1px solid transparent;cursor:pointer;transition:all .15s ease}
+.btn-primary{background:var(--accent);color:var(--bg)}.btn-primary:hover{background:#d97706;transform:translateY(-1px)}
+.btn-ghost{background:transparent;color:var(--text-secondary);border-color:var(--border)}.btn-ghost:hover{background:var(--surface-hover);color:var(--text-primary)}
+.btn-danger{background:var(--error-dim);color:var(--error);border-color:rgba(239,68,68,.2)}.btn-danger:hover{background:rgba(239,68,68,.25)}
+.btn-sm{padding:4px 10px;font-size:.75rem}
+.btn-close{background:none;border:none;color:var(--text-muted);font-size:1.5rem;cursor:pointer;line-height:1}.btn-close:hover{color:var(--text-primary)}
+.toggle-btn{background:none;border:none;cursor:pointer;padding:0}
+.toggle-track{display:block;width:36px;height:20px;border-radius:10px;background:var(--border-light);position:relative;transition:background .2s}
+.toggle-btn.active .toggle-track{background:var(--success)}
+.toggle-thumb{display:block;width:16px;height:16px;border-radius:50%;background:#fff;position:absolute;top:2px;left:2px;transition:transform .2s}
+.toggle-btn.active .toggle-thumb{transform:translateX(16px)}
+.filter-bar{display:flex;align-items:center;gap:8px;padding:0 4px;opacity:0;animation:fadeUp .5s ease forwards;flex-wrap:wrap}
+.filter-btn{padding:6px 14px;border-radius:var(--radius);background:var(--surface);border:1px solid var(--border);color:var(--text-secondary);font-family:var(--font-mono);font-size:.8rem;cursor:pointer;transition:all .15s}
+.filter-btn:hover{background:var(--surface-hover)}
+.filter-btn.active{background:var(--accent-dim);color:var(--accent);border-color:rgba(245,158,11,.3)}
+.log-list{max-height:500px;overflow-y:auto}
+.log-entry{display:grid;grid-template-columns:160px 70px 90px 1fr;gap:12px;padding:10px 22px;border-bottom:1px solid var(--border);font-size:.82rem;align-items:center}
+.log-entry:last-child{border-bottom:none}
+.log-time{color:var(--text-muted);font-size:.75rem}
+.log-category{color:var(--text-secondary);font-size:.75rem}
+.log-message{color:var(--text-primary)}
+.log-error .log-message{color:var(--error)}
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1px;background:var(--border)}
+.setting-item{background:var(--surface);padding:16px 22px;display:flex;flex-direction:column;gap:4px}
+.setting-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)}
+.setting-value{font-size:.9rem;color:var(--text-primary)}
+.columns-list{padding:18px 22px;display:flex;flex-wrap:wrap;gap:4px}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);width:560px;max-width:92vw;max-height:90vh;overflow-y:auto;animation:modalIn .2s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(.95) translateY(10px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border)}
+.modal-header h3{font-family:var(--font-display);font-weight:600}
+.form-group{padding:12px 22px}
+.form-group label{display:block;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:6px}
+.form-group input,.form-group select,.form-group textarea{width:100%;padding:8px 12px;background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--radius);color:var(--text-primary);font-family:var(--font-mono);font-size:.85rem;outline:none;transition:border-color .2s}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--accent)}
+.form-group input::placeholder,.form-group textarea::placeholder{color:var(--text-muted)}
+.form-group textarea{resize:vertical;min-height:60px}
+.form-row{display:grid;grid-template-columns:1fr 1fr}
+.form-actions{display:flex;justify-content:flex-end;gap:8px;padding:16px 22px;border-top:1px solid var(--border)}
+.toast-container{position:fixed;bottom:24px;right:24px;z-index:2000;display:flex;flex-direction:column;gap:8px}
+.toast{padding:12px 20px;border-radius:var(--radius);font-size:.85rem;animation:toastIn .3s ease,toastOut .3s ease 3.7s forwards;max-width:360px}
+.toast-success{background:var(--success-dim);border:1px solid rgba(16,185,129,.3);color:var(--success)}
+.toast-error{background:var(--error-dim);border:1px solid rgba(239,68,68,.3);color:var(--error)}
+.toast-info{background:var(--info-dim);border:1px solid rgba(59,130,246,.3);color:var(--info)}
+@keyframes toastIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:translateX(0)}}
+@keyframes toastOut{from{opacity:1}to{opacity:0}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.spin{animation:spin 1s linear infinite}
+.pagination{display:flex;align-items:center;justify-content:center;gap:8px;padding:16px 22px;border-top:1px solid var(--border)}
+.pagination button{padding:6px 12px;border-radius:var(--radius);background:var(--surface-raised);border:1px solid var(--border);color:var(--text-secondary);font-family:var(--font-mono);font-size:.8rem;cursor:pointer;transition:all .15s}
+.pagination button:hover:not(:disabled){background:var(--surface-hover);color:var(--text-primary)}
+.pagination button:disabled{opacity:.3;cursor:default}
+.pagination button.active-page{background:var(--accent-dim);color:var(--accent);border-color:rgba(245,158,11,.3)}
+.pagination .page-info{font-size:.8rem;color:var(--text-muted)}
+.export-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.export-card{background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--radius-lg);padding:24px;display:flex;flex-direction:column;gap:12px}
+.export-card h4{font-family:var(--font-display);font-weight:600;font-size:1rem}
+.export-card p{font-size:.82rem;color:var(--text-secondary);line-height:1.5}
+.code-block{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px;font-size:.75rem;color:var(--text-secondary);overflow-x:auto;white-space:pre;max-height:200px;overflow-y:auto}
+select option{background:var(--surface);color:var(--text-primary)}
+@media(max-width:1024px){.stats-grid{grid-template-columns:repeat(2,1fr)}.charts-row{grid-template-columns:1fr}}
+@media(max-width:768px){.sidebar{display:none}.main-content{margin-left:0}.stats-grid{grid-template-columns:1fr}.content-area{padding:16px}.log-entry{grid-template-columns:1fr;gap:4px}.form-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="6" fill="#f59e0b"/><path d="M7 14L12 9L17 14L12 19Z" fill="#0a0a0f" stroke="#0a0a0f" stroke-width="1.5"/><circle cx="19" cy="10" r="2.5" fill="#0a0a0f"/><path d="M7 20H21" stroke="#0a0a0f" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <div class="brand-text">
+      <span class="brand-name">TalentRadar</span>
+      <span class="brand-sub">Job Intelligence</span>
+    </div>
+  </div>
+  <div class="sidebar-nav">
+    <button class="nav-item active" data-page="dashboard" onclick="App.navigate('dashboard')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Dashboard</span>
+    </button>
+    <button class="nav-item" data-page="jobs" onclick="App.navigate('jobs')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+      <span>Jobs</span>
+    </button>
+    <button class="nav-item" data-page="feeds" onclick="App.navigate('feeds')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+      <span>Feeds</span>
+    </button>
+    <button class="nav-item" data-page="logs" onclick="App.navigate('logs')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>Logs</span>
+    </button>
+    <button class="nav-item" data-page="export" onclick="App.navigate('export')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Export</span>
+    </button>
+    <button class="nav-item" data-page="settings" onclick="App.navigate('settings')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Settings</span>
+    </button>
+  </div>
+  <div class="sidebar-footer">
+    <button class="btn-trigger" id="btnTrigger" onclick="App.triggerScrape()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      Run Scrape Now
+    </button>
+    <div class="sidebar-version">v1.0.0 &middot; Single-File Build</div>
+  </div>
+</nav>
+
+<main class="main-content">
+  <header class="top-bar">
+    <h1 class="page-title" id="pageTitle">Dashboard</h1>
+    <div class="status-indicator">
+      <span class="status-dot"></span>
+      <span class="status-text" id="statusText">System Online</span>
+    </div>
+  </header>
+  <div class="content-area" id="contentArea"></div>
+</main>
+
+<!-- Add/Edit Feed Modal -->
+<div class="modal-overlay" id="feedModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="feedModalTitle">Add New Feed</h3>
+      <button class="btn-close" onclick="App.closeModal('feedModal')">&times;</button>
+    </div>
+    <form id="feedForm" onsubmit="App.submitFeed(event)">
+      <input type="hidden" name="editId" id="feedEditId" value="">
+      <div class="form-group">
+        <label>Feed Name</label>
+        <input type="text" name="name" required placeholder="e.g. RemoteOK — Engineering Jobs">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Type</label>
+          <select name="type"><option value="rss">RSS / Atom</option></select>
+        </div>
+        <div class="form-group">
+          <label>Enabled</label>
+          <select name="enabled"><option value="true">Yes</option><option value="false">No</option></select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Feed URL</label>
+        <input type="url" name="url" required placeholder="https://example.com/jobs.rss">
+      </div>
+      <div class="form-group">
+        <label>Target Job Title Keywords (comma-separated)</label>
+        <textarea name="targetTitles" required placeholder="software engineer, backend developer, full stack, devops"></textarea>
+      </div>
+      <div class="form-group">
+        <label>Tags (comma-separated, optional)</label>
+        <input type="text" name="tags" placeholder="engineering, remote, senior">
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" onclick="App.closeModal('feedModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="feedSubmitBtn">Add Feed</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Quick Settings</h3>
+      <button class="btn-close" onclick="App.closeModal('settingsModal')">&times;</button>
+    </div>
+    <form onsubmit="App.saveQuickSettings(event)">
+      <div class="form-group">
+        <label>Auto-Fetch Interval (minutes, 0 = off)</label>
+        <input type="number" name="autoInterval" min="0" max="1440" id="settingAutoInterval">
+      </div>
+      <div class="form-group">
+        <label>CORS Proxy URL</label>
+        <input type="url" name="proxyUrl" id="settingProxyUrl" placeholder="https://api.allorigins.win/raw?url=">
+      </div>
+      <div class="form-group">
+        <label>Google Sheets Webhook URL (optional)</label>
+        <input type="url" name="webhookUrl" id="settingWebhookUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" onclick="App.closeModal('settingsModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+(async function(){
+'use strict';
+
+/* ═══════════════════════════════════════════════
+   SECTION 1: IndexedDB Database Layer
+   ═══════════════════════════════════════════════ */
+
+const DB_NAME = 'TalentRadarDB';
+const DB_VERSION = 3;
+let db = null;
+
+function openDB(){
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('jobs')){
+        const s = d.createObjectStore('jobs',{keyPath:'id',autoIncrement:true});
+        s.createIndex('hash','hash',{unique:true});
+        s.createIndex('sourceId','sourceId');
+        s.createIndex('dateScraped','dateScraped');
+      }
+      if(!d.objectStoreNames.contains('hashes')){
+        d.createObjectStore('hashes',{keyPath:'hash'});
+      }
+      if(!d.objectStoreNames.contains('feeds')){
+        d.createObjectStore('feeds',{keyPath:'id'});
+      }
+      if(!d.objectStoreNames.contains('runs')){
+        d.createObjectStore('runs',{keyPath:'id',autoIncrement:true});
+      }
+      if(!d.objectStoreNames.contains('activity')){
+        d.createObjectStore('activity',{keyPath:'id',autoIncrement:true});
+      }
+      if(!d.objectStoreNames.contains('settings')){
+        d.createObjectStore('settings',{keyPath:'key'});
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; resolve(db); };
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+function txStore(name, mode='readonly'){
+  return db.transaction(name, mode).objectStore(name);
+}
+
+function dbGet(store, key){
+  return new Promise((res,rej)=>{
+    const r = txStore(store).get(key);
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+
+function dbGetAll(store){
+  return new Promise((res,rej)=>{
+    const r = txStore(store).getAll();
+    r.onsuccess=()=>res(r.result||[]); r.onerror=()=>rej(r.error);
+  });
+}
+
+function dbPut(store, val){
+  return new Promise((res,rej)=>{
+    const r = txStore(store,'readwrite').put(val);
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+
+function dbAdd(store, val){
+  return new Promise((res,rej)=>{
+    const r = txStore(store,'readwrite').add(val);
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+
+function dbDelete(store, key){
+  return new Promise((res,rej)=>{
+    const r = txStore(store,'readwrite').delete(key);
+    r.onsuccess=()=>res(); r.onerror=()=>rej(r.error);
+  });
+}
+
+function dbClear(store){
+  return new Promise((res,rej)=>{
+    const r = txStore(store,'readwrite').clear();
+    r.onsuccess=()=>res(); r.onerror=()=>rej(r.error);
+  });
+}
+
+function dbCount(store){
+  return new Promise((res,rej)=>{
+    const r = txStore(store).count();
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 2: Utilities & Helpers
+   ═══════════════════════════════════════════════ */
+
+async function sha256(str){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+function shortHash(str){
+  return str.substring(0,8).toUpperCase();
+}
+
+function cleanHTML(html){
+  if(!html) return '';
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  return (tmp.textContent||tmp.innerText||'').replace(/\s+/g,' ').trim();
+}
+
+function truncate(str, max=500){
+  if(!str) return '';
+  if(str.length <= max) return str;
+  return str.substring(0, max-3).replace(/\s+\S*$/,'') + '...';
+}
+
+function esc(s){
+  if(!s) return '';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function nowISO(){
+  return new Date().toISOString().replace('T',' ').substring(0,19);
+}
+
+function todayStr(){
+  return new Date().toISOString().substring(0,10);
+}
+
+function debounce(fn, ms){
+  let t;
+  return function(...args){ clearTimeout(t); t = setTimeout(()=>fn.apply(this,args), ms); };
+}
+
+function escapeCSV(v){
+  if(v==null) return '';
+  const s = String(v);
+  if(s.includes(',')||s.includes('"')||s.includes('\n'))
+    return '"'+s.replace(/"/g,'""')+'"';
+  return s;
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 3: Settings
+   ═══════════════════════════════════════════════ */
+
+const DEFAULT_SETTINGS = {
+  key: 'app',
+  autoInterval: 60,
+  proxyUrl: 'https://api.allorigins.win/raw?url=',
+  webhookUrl: '',
+  matchMode: 'partial',
+  caseSensitive: false,
+  maxDescLength: 500,
+  lastScrape: null,
+};
+
+let settings = {...DEFAULT_SETTINGS};
+
+async function loadSettings(){
+  const s = await dbGet('settings','app');
+  if(s) settings = {...DEFAULT_SETTINGS, ...s};
+  else await dbPut('settings', settings);
+}
+
+async function saveSettings(updates){
+  settings = {...settings, ...updates};
+  await dbPut('settings', settings);
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 4: Feed Fetcher & RSS/Atom Parser
+   ═══════════════════════════════════════════════ */
+
+async function fetchWithProxy(url){
+  const proxyBase = settings.proxyUrl || 'https://api.allorigins.win/raw?url=';
+  const proxies = [
+    proxyBase + encodeURIComponent(url),
+    'https://corsproxy.io/?' + encodeURIComponent(url),
+    'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
+  ];
+  let lastErr;
+  for(const proxyUrl of proxies){
+    try{
+      const ctrl = new AbortController();
+      const tmr = setTimeout(()=>ctrl.abort(), 20000);
+      const resp = await fetch(proxyUrl, {signal: ctrl.signal});
+      clearTimeout(tmr);
+      if(resp.ok){
+        const text = await resp.text();
+        if(text && text.length > 50) return text;
+      }
+    }catch(e){ lastErr = e; }
+  }
+  throw new Error('All proxies failed for ' + url + (lastErr ? ': '+lastErr.message : ''));
+}
+
+function parseFeed(xmlText){
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'text/xml');
+  const parseErr = doc.querySelector('parsererror');
+  if(parseErr) throw new Error('XML parse error');
+
+  const entries = [];
+  // RSS 2.0 items
+  const items = doc.querySelectorAll('item');
+  if(items.length > 0){
+    items.forEach(item => {
+      entries.push({
+        title: getText(item, 'title'),
+        link: getText(item, 'link'),
+        description: getText(item, 'description') || getText(item, 'content\\:encoded') || getText(item, 'summary'),
+        author: getText(item, 'author') || getText(item, 'dc\\:creator'),
+        pubDate: getText(item, 'pubDate') || getText(item, 'dc\\:date'),
+        location: extractLocationFromText(getText(item, 'description')),
+      });
+    });
+  }
+  // Atom entries
+  const atomEntries = doc.querySelectorAll('entry');
+  if(atomEntries.length > 0){
+    atomEntries.forEach(entry => {
+      let link = '';
+      const linkEl = entry.querySelector('link[href]');
+      if(linkEl) link = linkEl.getAttribute('href');
+      else link = getText(entry, 'link');
+      entries.push({
+        title: getText(entry, 'title'),
+        link: link,
+        description: getText(entry, 'summary') || getText(entry, 'content'),
+        author: getText(entry, 'author name') || getText(entry, 'author'),
+        pubDate: getText(entry, 'published') || getText(entry, 'updated'),
+        location: extractLocationFromText(getText(entry, 'summary')),
+      });
+    });
+  }
+  return entries;
+}
+
+function getText(parent, selector){
+  if(!parent) return '';
+  const el = parent.querySelector(selector);
+  if(!el) return '';
+  return cleanHTML(el.textContent || '');
+}
+
+function extractLocationFromText(text){
+  if(!text) return '';
+  const patterns = [
+    /(?:location|Location|📍|based in|office)[:\s]*([^<\n,]{3,60})/i,
+    /(?:Remote|remote|Anywhere|anywhere)/i,
+    /([A-Z][a-z]+(?:\s[A-Z][a-z]+)*,\s*[A-Z]{2})/,
+  ];
+  for(const p of patterns){
+    const m = text.match(p);
+    if(m) return (m[1]||m[0]).trim();
+  }
+  return '';
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 5: Job Extraction & Enrichment
+   ═══════════════════════════════════════════════ */
+
+function matchTitle(jobTitle, targetTitles, mode='partial', cs=false){
+  if(!jobTitle || !targetTitles || targetTitles.length===0) return false;
+  const check = cs ? jobTitle : jobTitle.toLowerCase();
+  for(const t of targetTitles){
+    const target = cs ? t : t.toLowerCase();
+    if(mode==='exact'){
+      if(check===target) return true;
+    } else {
+      if(check.includes(target)) return true;
+    }
+  }
+  return false;
+}
+
+function extractSalary(text){
+  if(!text) return '';
+  const patterns = [
+    /\$[\d,]+(?:k)?(?:\s*[-–—to]+\s*\$[\d,]+(?:k)?)?(?:\s*(?:per|\/)\s*(?:year|yr|hour|hr|month|mo|annum))?/i,
+    /(?:USD|EUR|GBP)\s*[\d,]+(?:\s*[-–—to]+\s*[\d,]+)?/i,
+    /[\d,]+k?\s*[-–—to]+\s*[\d,]+k?\s*(?:per|\/)\s*(?:year|yr|annum)/i,
+  ];
+  for(const p of patterns){
+    const m = text.match(p);
+    if(m) return m[0].trim();
+  }
+  return '';
+}
+
+function extractEmploymentType(text){
+  if(!text) return '';
+  const t = text.toLowerCase();
+  if(/\b(full[\s-]?time)\b/.test(t)) return 'Full-time';
+  if(/\b(part[\s-]?time)\b/.test(t)) return 'Part-time';
+  if(/\b(contract|freelance|contractor)\b/.test(t)) return 'Contract';
+  if(/\bintern\b/.test(t)) return 'Internship';
+  return '';
+}
+
+function extractExperienceLevel(text){
+  if(!text) return '';
+  const t = text.toLowerCase();
+  if(/\b(director|vp|vice president|head of|c-level|cto|ceo|cfo)\b/.test(t)) return 'Director+';
+  if(/\b(principal|staff|lead|architect)\b/.test(t)) return 'Lead';
+  if(/\b(senior|sr\.?|5\+|7\+|8\+|10\+)\b/.test(t)) return 'Senior';
+  if(/\b(mid[\s-]?level|intermediate|3\+|4\+)\b/.test(t)) return 'Mid-level';
+  if(/\b(junior|jr\.?|entry[\s-]?level|associate|intern|0[\s-]?2|1\+)\b/.test(t)) return 'Junior';
+  return '';
+}
+
+function detectRemote(text){
+  if(!text) return '';
+  const t = text.toLowerCase();
+  if(/\b(remote|anywhere|work from home|wfh|distributed|worldwide|global)\b/.test(t)) return 'Yes';
+  if(/\b(hybrid|flexible)\b/.test(t)) return 'Hybrid';
+  return '';
+}
+
+function extractCompany(entry, feedName){
+  if(entry.author && entry.author.length > 2 && entry.author.length < 80) return entry.author;
+  const title = entry.title || '';
+  for(const sep of [' at ',' @ ',' - ',' | ',' — ',' · ']){
+    const idx = title.indexOf(sep);
+    if(idx > 3 && idx < title.length - sep.length){
+      const company = title.substring(idx + sep.length).trim();
+      if(company.length > 1 && company.length < 80) return company;
+    }
+  }
+  if(entry.description){
+    const m = entry.description.match(/(?:at|@)\s+([A-Z][\w\s&.]+?)(?:\s*[-|,.\n])/);
+    if(m && m[1].trim().length < 60) return m[1].trim();
+  }
+  return feedName || 'Unknown';
+}
+
+function buildJob(entry, feed){
+  const fullText = [entry.title, entry.description, entry.location].join(' ');
+  return {
+    title: entry.title || 'Untitled',
+    company: extractCompany(entry, feed.name),
+    location: entry.location || detectRemote(fullText) ? (entry.location || (detectRemote(fullText)==='Yes' ? 'Remote' : '')) : '',
+    description: truncate(cleanHTML(entry.description), settings.maxDescLength),
+    salary: extractSalary(fullText),
+    url: entry.link || '',
+    source: feed.name,
+    sourceId: feed.id,
+    datePosted: entry.pubDate || '',
+    dateScraped: nowISO(),
+    tags: (feed.tags||[]).join(', '),
+    employmentType: extractEmploymentType(fullText),
+    experienceLevel: extractExperienceLevel(fullText),
+    remote: detectRemote(fullText) || '',
+  };
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 6: Scraping Engine
+   ═══════════════════════════════════════════════ */
+
+async function runScrape(){
+  const feeds = await dbGetAll('feeds');
+  const enabledFeeds = feeds.filter(f => f.enabled !== false);
+  if(enabledFeeds.length === 0){
+    await logActivity('warning','scraper','No enabled feeds to scrape');
+    return {total:0, new:0, dup:0, errors:1};
+  }
+
+  const runId = await dbAdd('runs', {
+    startedAt: nowISO(), finishedAt: '', totalFound:0, newJobs:0, duplicates:0, errors:0, status:'running', details:''
+  });
+
+  let totalFound=0, totalNew=0, totalDup=0, totalErrors=0;
+
+  for(const feed of enabledFeeds){
+    try{
+      await logActivity('info','scraper',`Fetching: ${feed.name}`);
+      const xmlText = await fetchWithProxy(feed.url);
+      const entries = parseFeed(xmlText);
+      let matched = 0, newCount = 0, dupCount = 0;
+
+      for(const entry of entries){
+        if(!matchTitle(entry.title, feed.targetTitles, settings.matchMode, settings.caseSensitive)) continue;
+        matched++;
+        const job = buildJob(entry, feed);
+        const hash = await sha256(`${job.title.toLowerCase()}|${job.company.toLowerCase()}|${job.location.toLowerCase()}`);
+        const existing = await dbGet('hashes', hash);
+        if(existing){
+          dupCount++;
+        } else {
+          await dbPut('hashes', {hash, title:job.title, company:job.company, sourceId:feed.id, createdAt:nowISO()});
+          await dbAdd('jobs', {...job, hash});
+          newCount++;
+        }
+      }
+      totalFound += matched;
+      totalNew += newCount;
+      totalDup += dupCount;
+      await logActivity('info','scraper',`${feed.name}: ${newCount} new, ${dupCount} dup of ${entries.length} entries (${matched} matched)`);
+
+    }catch(e){
+      totalErrors++;
+      await logActivity('error','scraper',`${feed.name}: ${e.message}`);
+    }
+  }
+
+  // Update run record
+  const run = await dbGet('runs', runId);
+  if(run){
+    run.finishedAt = nowISO();
+    run.totalFound = totalFound;
+    run.newJobs = totalNew;
+    run.duplicates = totalDup;
+    run.errors = totalErrors;
+    run.status = 'complete';
+    run.details = `${enabledFeeds.length} feeds processed`;
+    await dbPut('runs', run);
+  }
+
+  await saveSettings({lastScrape: nowISO()});
+  await logActivity('info','scraper',`Scrape complete: ${totalFound} matched, ${totalNew} new, ${totalDup} dup, ${totalErrors} errors`);
+
+  return {total:totalFound, new:totalNew, dup:totalDup, errors:totalErrors};
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 7: Activity Logger
+   ═══════════════════════════════════════════════ */
+
+async function logActivity(level, category, message){
+  try{
+    await dbAdd('activity', {timestamp: nowISO(), level, category, message});
+  }catch(e){ /* ignore */ }
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 8: Scheduler
+   ═══════════════════════════════════════════════ */
+
+let schedulerTimer = null;
+
+function startScheduler(){
+  stopScheduler();
+  const interval = settings.autoInterval;
+  if(!interval || interval <= 0) return;
+  schedulerTimer = setInterval(async ()=>{
+    document.getElementById('statusText').textContent = 'Auto-scraping...';
+    try{ await runScrape(); }catch(e){ await logActivity('error','scheduler',e.message); }
+    document.getElementById('statusText').textContent = 'System Online';
+    if(App.currentPage==='dashboard') App.renderDashboard();
+    if(App.currentPage==='jobs') App.renderJobs();
+    if(App.currentPage==='logs') App.renderLogs();
+  }, interval * 60 * 1000);
+  document.getElementById('statusText').textContent = `Auto every ${interval}m`;
+}
+
+function stopScheduler(){
+  if(schedulerTimer){ clearInterval(schedulerTimer); schedulerTimer=null; }
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 9: Export
+   ═══════════════════════════════════════════════ */
+
+const CSV_HEADERS = ['Job ID','Title','Company','Location','Description','Salary','URL','Source','Date Posted','Date Scraped','Tags','Employment Type','Experience Level','Remote'];
+
+async function exportCSV(){
+  const jobs = await dbGetAll('jobs');
+  if(jobs.length===0){ App.toast('No jobs to export.','error'); return; }
+  let csv = '\uFEFF' + CSV_HEADERS.map(escapeCSV).join(',') + '\n';
+  jobs.sort((a,b)=>(b.dateScraped||'').localeCompare(a.dateScraped||''));
+  for(const j of jobs){
+    const id = shortHash(j.hash||'');
+    csv += [id,j.title,j.company,j.location,j.description,j.salary,j.url,j.source,j.datePosted,j.dateScraped,j.tags,j.employmentType,j.experienceLevel,j.remote].map(escapeCSV).join(',') + '\n';
+  }
+  downloadFile(csv, `talentradar-jobs-${todayStr()}.csv`, 'text/csv;charset=utf-8;');
+  App.toast(`Exported ${jobs.length} jobs to CSV.`,'success');
+  await logActivity('info','export',`CSV export: ${jobs.length} jobs`);
+}
+
+async function exportGoogleSheets(){
+  const webhookUrl = settings.webhookUrl;
+  if(!webhookUrl){ App.toast('Configure Google Sheets webhook URL in Settings first.','error'); return; }
+  const jobs = await dbGetAll('jobs');
+  if(jobs.length===0){ App.toast('No jobs to export.','error'); return; }
+  const rows = [CSV_HEADERS];
+  for(const j of jobs){
+    rows.push([shortHash(j.hash||''),j.title,j.company,j.location,j.description,j.salary,j.url,j.source,j.datePosted,j.dateScraped,j.tags,j.employmentType,j.experienceLevel,j.remote]);
+  }
+  try{
+    const resp = await fetch(webhookUrl, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(rows),
+      mode:'no-cors',
+    });
+    App.toast(`Sent ${jobs.length} jobs to Google Sheets.`,'success');
+    await logActivity('info','export',`Google Sheets export: ${jobs.length} jobs`);
+  }catch(e){
+    App.toast('Failed to send to Google Sheets: '+e.message,'error');
+    await logActivity('error','export','Google Sheets export failed: '+e.message);
+  }
+}
+
+function downloadFile(content, filename, type){
+  const blob = new Blob([content], {type});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 10: Charts
+   ═══════════════════════════════════════════════ */
+
+let dailyChart = null, sourceChart = null;
+
+async function renderCharts(){
+  const jobs = await dbGetAll('jobs');
+  // Daily chart
+  const dayMap = {};
+  jobs.forEach(j => {
+    const day = (j.dateScraped||'').substring(0,10);
+    if(day) dayMap[day] = (dayMap[day]||0) + 1;
+  });
+  const days = Object.keys(dayMap).sort().slice(-14);
+  const dayCounts = days.map(d => dayMap[d]);
+
+  const dailyCanvas = document.getElementById('dailyChart');
+  if(dailyCanvas){
+    if(dailyChart) dailyChart.destroy();
+    dailyChart = new Chart(dailyCanvas.getContext('2d'),{
+      type:'line',
+      data:{
+        labels: days,
+        datasets:[{
+          label:'Jobs Scraped', data: dayCounts,
+          borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,.1)',
+          fill:true, tension:.4, pointBackgroundColor:'#f59e0b', pointRadius:4, pointHoverRadius:6,
+        }]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{
+          x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#6b7280',font:{family:'DM Mono',size:10}}},
+          y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#6b7280',font:{family:'DM Mono',size:10}},beginAtZero:true}
+        }
+      }
+    });
+  }
+
+  // Source chart
+  const srcMap = {};
+  jobs.forEach(j => { srcMap[j.source] = (srcMap[j.source]||0)+1; });
+  const srcLabels = Object.keys(srcMap);
+  const srcCounts = srcLabels.map(k=>srcMap[k]);
+  const srcColors = ['#f59e0b','#10b981','#3b82f6','#8b5cf6','#ef4444','#ec4899','#14b8a6','#f97316','#6366f1','#84cc16'];
+
+  const srcCanvas = document.getElementById('sourceChart');
+  if(srcCanvas){
+    if(sourceChart) sourceChart.destroy();
+    sourceChart = new Chart(srcCanvas.getContext('2d'),{
+      type:'doughnut',
+      data:{
+        labels: srcLabels,
+        datasets:[{data:srcCounts, backgroundColor:srcColors.slice(0,srcLabels.length), borderColor:'#12121a', borderWidth:2}]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{position:'right',labels:{color:'#a1a1aa',padding:10,font:{family:'DM Mono',size:10}}}}
+      }
+    });
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 11: Default Feeds
+   ═══════════════════════════════════════════════ */
+
+const DEFAULT_FEEDS = [
+  {id:'remoteok', name:'RemoteOK — Engineering', type:'rss', url:'https://remoteok.com/remote-dev-jobs.rss', enabled:true, targetTitles:['developer','engineer','programmer','devops','sre','architect'], tags:['remote','engineering']},
+  {id:'weworkremotely', name:'We Work Remotely — Programming', type:'rss', url:'https://weworkremotely.com/categories/remote-programming-jobs.rss', enabled:true, targetTitles:['developer','engineer','programmer','devops','full stack','frontend','backend'], tags:['remote','programming']},
+  {id:'jobicy_all', name:'Jobicy — Remote Jobs', type:'rss', url:'https://jobicy.com/feed', enabled:true, targetTitles:['developer','engineer','designer','manager','analyst','marketer'], tags:['remote','mixed']},
+  {id:'workingnomads', name:'Working Nomads — Dev Jobs', type:'rss', url:'https://www.workingnomads.com/jobsfeed', enabled:true, targetTitles:['developer','engineer','programmer','devops','full stack'], tags:['remote','nomad']},
+];
+
+async function seedDefaultFeeds(){
+  const existing = await dbGetAll('feeds');
+  if(existing.length > 0) return;
+  for(const f of DEFAULT_FEEDS){
+    await dbPut('feeds', f);
+  }
+  await logActivity('info','system','Default feeds loaded');
+}
+
+/* ═══════════════════════════════════════════════
+   SECTION 12: UI Rendering
+   ═══════════════════════════════════════════════ */
+
+const App = {
+  currentPage: 'dashboard',
+  jobsPage: 1,
+  jobsPerPage: 25,
+  jobsSearch: '',
+  jobsSourceFilter: '',
+
+  navigate(page){
+    this.currentPage = page;
+    document.querySelectorAll('.nav-item').forEach(n=>{
+      n.classList.toggle('active', n.dataset.page===page);
+    });
+    const titles = {dashboard:'Dashboard',jobs:'Job Listings',feeds:'Feed Management',logs:'Activity Logs',export:'Export Data',settings:'Settings'};
+    document.getElementById('pageTitle').textContent = titles[page]||page;
+    const renderers = {dashboard:'renderDashboard',jobs:'renderJobs',feeds:'renderFeeds',logs:'renderLogs',export:'renderExport',settings:'renderSettings'};
+    const fn = renderers[page];
+    if(fn && this[fn]) this[fn]();
+  },
+
+  async renderDashboard(){
+    const jobs = await dbGetAll('jobs');
+    const runs = await dbGetAll('runs');
+    const hashes = await dbCount('hashes');
+    const today = todayStr();
+    const todayJobs = jobs.filter(j=>(j.dateScraped||'').startsWith(today)).length;
+    const srcMap = {};
+    jobs.forEach(j=>{ srcMap[j.source]=(srcMap[j.source]||0)+1; });
+    const srcCount = Object.keys(srcMap).length;
+    const dupRate = runs.length > 0 ? Math.round(runs.reduce((s,r)=>s+(r.duplicates||0),0) / Math.max(1,runs.reduce((s,r)=>s+(r.totalFound||0),0)) * 100) : 0;
+    const recentRuns = runs.sort((a,b)=>(b.startedAt||'').localeCompare(a.startedAt||'')).slice(0,5);
+    const recentJobs = jobs.sort((a,b)=>(b.dateScraped||'').localeCompare(a.dateScraped||'')).slice(0,8);
+
+    const el = document.getElementById('contentArea');
+    el.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card" style="animation-delay:0s"><div class="stat-label">Total Jobs</div><div class="stat-value">${jobs.length}</div><div class="stat-sub">In database</div></div>
+        <div class="stat-card" style="animation-delay:.05s"><div class="stat-label">Scraped Today</div><div class="stat-value">${todayJobs}</div><div class="stat-sub">New listings</div></div>
+        <div class="stat-card" style="animation-delay:.1s"><div class="stat-label">Active Sources</div><div class="stat-value">${srcCount}</div><div class="stat-sub">Unique feeds</div></div>
+        <div class="stat-card" style="animation-delay:.15s"><div class="stat-label">Dedup Pool</div><div class="stat-value">${hashes}</div><div class="stat-sub">Known hashes</div></div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card" style="animation-delay:.2s"><h3 class="chart-title">Jobs Per Day</h3><div class="chart-container"><canvas id="dailyChart"></canvas></div></div>
+        <div class="chart-card" style="animation-delay:.25s"><h3 class="chart-title">Jobs by Source</h3><div class="chart-container"><canvas id="sourceChart"></canvas></div></div>
+      </div>
+      <div class="section-card" style="animation-delay:.3s">
+        <div class="section-header"><h3 class="section-title">Recent Scrape Runs</h3></div>
+        <div class="table-wrapper"><table class="data-table"><thead><tr><th>Started</th><th>Status</th><th>Found</th><th>New</th><th>Duplicates</th><th>Errors</th></tr></thead><tbody>
+          ${recentRuns.length===0 ? '<tr><td colspan="6" class="empty-state">No scrape runs yet. Click "Run Scrape Now" to start.</td></tr>' :
+          recentRuns.map(r=>`<tr><td class="mono">${r.startedAt||''}</td><td><span class="badge badge-${r.status==='complete'?'success':'warning'}">${r.status}</span></td><td class="mono">${r.totalFound||0}</td><td class="mono highlight">${r.newJobs||0}</td><td class="mono muted">${r.duplicates||0}</td><td class="mono ${r.errors?'err':''}">${r.errors||0}</td></tr>`).join('')}
+        </tbody></table></div>
+      </div>
+      <div class="section-card" style="animation-delay:.35s">
+        <div class="section-header"><h3 class="section-title">Latest Jobs</h3></div>
+        <div class="table-wrapper"><table class="data-table"><thead><tr><th>Title</th><th>Company</th><th>Location</th><th>Source</th><th>Remote</th><th>Scraped</th><th>Link</th></tr></thead><tbody>
+          ${recentJobs.length===0 ? '<tr><td colspan="7" class="empty-state">No jobs yet. Run a scrape to populate.</td></tr>' :
+          recentJobs.map(j=>`<tr><td class="job-title-cell">${esc(j.title)}</td><td>${esc(j.company)}</td><td>${esc(j.location||'—')}</td><td><span class="badge badge-source">${esc(j.source)}</span></td><td>${j.remote==='Yes'?'<span class="badge badge-success">Remote</span>':j.remote==='Hybrid'?'<span class="badge badge-warning">Hybrid</span>':'<span class="muted">—</span>'}</td><td class="mono muted">${(j.dateScraped||'').substring(0,16)}</td><td>${j.url?`<a href="${esc(j.url)}" target="_blank" class="link-arrow">View</a>`:'<span class="muted">—</span>'}</td></tr>`).join('')}
+        </tbody></table></div>
+      </div>
+    `;
+    setTimeout(()=>renderCharts(), 100);
+  },
+
+  async renderJobs(){
+    const allJobs = await dbGetAll('jobs');
+    const allFeeds = await dbGetAll('feeds');
+
+    // Filter
+    let filtered = allJobs;
+    if(this.jobsSearch){
+      const s = this.jobsSearch.toLowerCase();
+      filtered = filtered.filter(j =>
+        (j.title||'').toLowerCase().includes(s) ||
+        (j.company||'').toLowerCase().includes(s) ||
+        (j.location||'').toLowerCase().includes(s) ||
+        (j.description||'').toLowerCase().includes(s)
+      );
+    }
+    if(this.jobsSourceFilter){
+      filtered = filtered.filter(j=>j.sourceId===this.jobsSourceFilter);
+    }
+
+    filtered.sort((a,b)=>(b.dateScraped||'').localeCompare(a.dateScraped||''));
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / this.jobsPerPage));
+    if(this.jobsPage > totalPages) this.jobsPage = totalPages;
+    const start = (this.jobsPage-1)*this.jobsPerPage;
+    const pageJobs = filtered.slice(start, start + this.jobsPerPage);
+
+    const sourceOptions = allFeeds.map(f=>`<option value="${f.id}" ${this.jobsSourceFilter===f.id?'selected':''}>${esc(f.name)}</option>`).join('');
+
+    const el = document.getElementById('contentArea');
+    el.innerHTML = `
+      <div class="filter-bar" style="animation-delay:0s">
+        <div class="search-box"><input type="text" id="jobSearchInput" placeholder="Search title, company, location..." value="${esc(this.jobsSearch)}"></div>
+        <select id="sourceFilterSelect" style="padding:6px 10px;border-radius:var(--radius);background:var(--surface);border:1px solid var(--border);color:var(--text-secondary);font-family:var(--font-mono);font-size:.8rem;outline:none">
+          <option value="">All Sources</option>
+          ${sourceOptions}
+        </select>
+        <span class="muted" style="margin-left:auto;font-size:.8rem">${total} jobs total</span>
+      </div>
+      <div class="section-card" style="animation-delay:.05s">
+        <div class="table-wrapper"><table class="data-table"><thead><tr>
+          <th>Title</th><th>Company</th><th>Location</th><th>Source</th><th>Type</th><th>Level</th><th>Salary</th><th>Remote</th><th>Scraped</th><th>Link</th>
+        </tr></thead><tbody>
+          ${pageJobs.length===0 ? '<tr><td colspan="10" class="empty-state">No matching jobs found.</td></tr>' :
+          pageJobs.map(j=>`<tr>
+            <td class="job-title-cell" title="${esc(j.title)}">${esc(j.title)}</td>
+            <td>${esc(j.company)}</td>
+            <td>${esc(j.location||'—')}</td>
+            <td><span class="badge badge-source">${esc(j.source)}</span></td>
+            <td>${j.employmentType?`<span class="tag">${esc(j.employmentType)}</span>`:'<span class="muted">—</span>'}</td>
+            <td>${j.experienceLevel?`<span class="tag tag-accent">${esc(j.experienceLevel)}</span>`:'<span class="muted">—</span>'}</td>
+            <td class="mono">${esc(j.salary||'—')}</td>
+            <td>${j.remote==='Yes'?'<span class="badge badge-success">Remote</span>':j.remote==='Hybrid'?'<span class="badge badge-warning">Hybrid</span>':'<span class="muted">—</span>'}</td>
+            <td class="mono muted">${(j.dateScraped||'').substring(0,16)}</td>
+            <td>${j.url?`<a href="${esc(j.url)}" target="_blank" class="link-arrow">View</a>`:'<span class="muted">—</span>'}</td>
+          </tr>`).join('')}
+        </tbody></table></div>
+        <div class="pagination">
+          <button ${this.jobsPage<=1?'disabled':''} onclick="App.goJobsPage(1)">First</button>
+          <button ${this.jobsPage<=1?'disabled':''} onclick="App.goJobsPage(${this.jobsPage-1})">Prev</button>
+          <span class="page-info">Page ${this.jobsPage} of ${totalPages}</span>
+          <button ${this.jobsPage>=totalPages?'disabled':''} onclick="App.goJobsPage(${this.jobsPage+1})">Next</button>
+          <button ${this.jobsPage>=totalPages?'disabled':''} onclick="App.goJobsPage(${totalPages})">Last</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('jobSearchInput').addEventListener('input', debounce(e=>{
+      this.jobsSearch = e.target.value.trim();
+      this.jobsPage = 1;
+      this.renderJobs();
+    },300));
+
+    document.getElementById('sourceFilterSelect').addEventListener('change', e=>{
+      this.jobsSourceFilter = e.target.value;
+      this.jobsPage = 1;
+      this.renderJobs();
+    });
+  },
+
+  goJobsPage(p){ this.jobsPage=p; this.renderJobs(); },
+
+  async renderFeeds(){
+    const feeds = await dbGetAll('feeds');
+    const el = document.getElementById('contentArea');
+    el.innerHTML = `
+      <div class="section-card" style="animation-delay:0s">
+        <div class="section-header">
+          <h3 class="section-title">Configured Feeds (${feeds.length})</h3>
+          <button class="btn btn-primary" onclick="App.openAddFeed()">+ Add Feed</button>
+        </div>
+        <div class="table-wrapper"><table class="data-table"><thead><tr>
+          <th>Status</th><th>Name</th><th>Type</th><th>URL</th><th>Target Keywords</th><th>Tags</th><th>Actions</th>
+        </tr></thead><tbody>
+          ${feeds.length===0 ? '<tr><td colspan="7" class="empty-state">No feeds configured. Add your first feed above.</td></tr>' :
+          feeds.map(f=>`<tr>
+            <td><button class="toggle-btn ${f.enabled!==false?'active':'inactive'}" onclick="App.toggleFeed('${f.id}',this)"><span class="toggle-track"><span class="toggle-thumb"></span></span></button></td>
+            <td class="job-title-cell">${esc(f.name)}</td>
+            <td><span class="badge badge-info">${(f.type||'rss').toUpperCase()}</span></td>
+            <td class="mono truncate-cell" title="${esc(f.url)}">${esc((f.url||'').substring(0,45))}${(f.url||'').length>45?'...':''}</td>
+            <td>${(f.targetTitles||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</td>
+            <td>${(f.tags||[]).map(t=>`<span class="tag tag-accent">${esc(t)}</span>`).join('')}</td>
+            <td><button class="btn btn-sm btn-ghost" onclick="App.openEditFeed('${f.id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="App.deleteFeed('${f.id}')">Delete</button></td>
+          </tr>`).join('')}
+        </tbody></table></div>
+      </div>
+      <div class="section-card" style="animation-delay:.1s">
+        <div class="section-header"><h3 class="section-title">Global Matching</h3></div>
+        <div class="settings-grid">
+          <div class="setting-item"><span class="setting-label">Match Mode</span><span class="setting-value mono">${settings.matchMode}</span></div>
+          <div class="setting-item"><span class="setting-label">Case Sensitive</span><span class="setting-value mono">${settings.caseSensitive}</span></div>
+          <div class="setting-item"><span class="setting-label">Max Description</span><span class="setting-value mono">${settings.maxDescLength} chars</span></div>
+          <div class="setting-item"><span class="setting-label">Auto-Fetch</span><span class="setting-value mono">${settings.autoInterval>0?settings.autoInterval+' min':'Off'}</span></div>
+        </div>
+      </div>
+    `;
+  },
+
+  async renderLogs(){
+    const activity = await dbGetAll('activity');
+    const runs = await dbGetAll('runs');
+    activity.sort((a,b)=>(b.timestamp||'').localeCompare(a.timestamp||''));
+    runs.sort((a,b)=>(b.startedAt||'').localeCompare(a.startedAt||''));
+    const recentActivity = activity.slice(0,200);
+    const recentRuns = runs.slice(0,30);
+
+    const el = document.getElementById('contentArea');
+    el.innerHTML = `
+      <div class="filter-bar" style="animation-delay:0s">
+        <button class="filter-btn active" onclick="App.filterLogs('',this)">All</button>
+        <button class="filter-btn" onclick="App.filterLogs('info',this)">Info</button>
+        <button class="filter-btn" onclick="App.filterLogs('warning',this)">Warnings</button>
+        <button class="filter-btn" onclick="App.filterLogs('error',this)">Errors</button>
+        <button class="btn btn-ghost btn-sm" onclick="App.renderLogs()" style="margin-left:auto">Refresh</button>
+      </div>
+      <div class="section-card" style="animation-delay:.05s">
+        <div class="section-header"><h3 class="section-title">Activity Feed</h3><span class="muted mono">${recentActivity.length} entries</span></div>
+        <div class="log-list" id="logList">
+          ${recentActivity.length===0 ? '<div class="empty-state">No activity logged yet.</div>' :
+          recentActivity.map(e=>`<div class="log-entry log-${e.level||'info'}" data-level="${e.level||'info'}">
+            <div class="log-time mono">${e.timestamp||''}</div>
+            <div><span class="badge badge-${e.level==='error'?'error':e.level==='warning'?'warning':'info'}">${(e.level||'info').toUpperCase()}</span></div>
+            <div class="log-category">${esc(e.category||'')}</div>
+            <div class="log-message">${esc(e.message||'')}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+      <div class="section-card" style="animation-delay:.1s">
+        <div class="section-header"><h3 class="section-title">Scrape Run History</h3></div>
+        <div class="table-wrapper"><table class="data-table"><thead><tr><th>ID</th><th>Started</th><th>Finished</th><th>Status</th><th>Found</th><th>New</th><th>Dup</th><th>Errors</th></tr></thead><tbody>
+          ${recentRuns.length===0 ? '<tr><td colspan="8" class="empty-state">No runs recorded yet.</td></tr>' :
+          recentRuns.map(r=>`<tr><td class="mono">#${r.id}</td><td class="mono">${r.startedAt||''}</td><td class="mono">${r.finishedAt||'—'}</td><td><span class="badge badge-${r.status==='complete'?'success':'warning'}">${r.status}</span></td><td class="mono">${r.totalFound||0}</td><td class="mono highlight">${r.newJobs||0}</td><td class="mono muted">${r.duplicates||0}</td><td class="mono ${r.errors?'err':''}">${r.errors||0}</td></tr>`).join('')}
+        </tbody></table></div>
+      </div>
+    `;
+  },
+
+  filterLogs(level, btn){
+    document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.log-entry').forEach(e=>{
+      e.style.display = (!level || e.dataset.level===level) ? '' : 'none';
+    });
+  },
+
+  async renderExport(){
+    const jobCount = await dbCount('jobs');
+    const el = document.getElementById('contentArea');
+    el.innerHTML = `
+      <div class="export-grid">
+        <div class="export-card" style="animation-delay:0s">
+          <h4>Download CSV</h4>
+          <p>Export all ${jobCount} job listings to a CSV file. Compatible with Excel, Google Sheets, Numbers, and any spreadsheet app.</p>
+          <button class="btn btn-primary" onclick="App.exportCSV()">Download CSV (${jobCount} jobs)</button>
+        </div>
+        <div class="export-card" style="animation-delay:.05s">
+          <h4>Google Sheets Webhook</h4>
+          <p>Push all jobs directly to a Google Sheet via a webhook. Requires a Google Apps Script deployed as a web app.</p>
+          <button class="btn btn-primary" onclick="App.exportGoogleSheets()">Send to Google Sheets</button>
+          ${settings.webhookUrl ? '<span class="badge badge-success" style="margin-top:4px">Webhook configured</span>' : '<span class="badge badge-warning" style="margin-top:4px">No webhook URL set — configure in Settings</span>'}
+        </div>
+        <div class="export-card" style="animation-delay:.1s">
+          <h4>Google Apps Script Setup</h4>
+          <p>Paste this script in Google Apps Script (Extensions > Apps Script), deploy as web app, and paste the URL in Settings.</p>
+          <div class="code-block">function doPost(e) {
+  var sheet = SpreadsheetApp
+    .getActiveSpreadsheet()
+    .getActiveSheet();
+  var data = JSON.parse(
+    e.postData.contents
+  );
+  for (var i = 0; i < data.length; i++) {
+    sheet.appendRow(data[i]);
+  }
+  return ContentService
+    .createTextOutput(
+      JSON.stringify({ok:true})
+    )
+    .setMimeType(
+      ContentService.MimeType.JSON
+    );
+}</div>
+        </div>
+      </div>
+    `;
+  },
+
+  async renderSettings(){
+    const el = document.getElementById('contentArea');
+    el.innerHTML = `
+      <div class="section-card" style="animation-delay:0s">
+        <div class="section-header"><h3 class="section-title">Application Settings</h3><button class="btn btn-primary btn-sm" onclick="App.openModal('settingsModal')">Edit Settings</button></div>
+        <div class="settings-grid">
+          <div class="setting-item"><span class="setting-label">Auto-Fetch Interval</span><span class="setting-value mono">${settings.autoInterval>0?settings.autoInterval+' minutes':'Disabled'}</span></div>
+          <div class="setting-item"><span class="setting-label">CORS Proxy</span><span class="setting-value mono" style="word-break:break-all;font-size:.75rem">${esc(settings.proxyUrl||'Default')}</span></div>
+          <div class="setting-item"><span class="setting-label">Webhook URL</span><span class="setting-value mono" style="word-break:break-all;font-size:.75rem">${settings.webhookUrl?esc(settings.webhookUrl):'Not configured'}</span></div>
+          <div class="setting-item"><span class="setting-label">Match Mode</span><span class="setting-value mono">${settings.matchMode}</span></div>
+          <div class="setting-item"><span class="setting-label">Case Sensitive</span><span class="setting-value mono">${settings.caseSensitive?'Yes':'No'}</span></div>
+          <div class="setting-item"><span class="setting-label">Max Description Length</span><span class="setting-value mono">${settings.maxDescLength} chars</span></div>
+          <div class="setting-item"><span class="setting-label">Last Scrape</span><span class="setting-value mono">${settings.lastScrape||'Never'}</span></div>
+        </div>
+      </div>
+      <div class="section-card" style="animation-delay:.05s">
+        <div class="section-header"><h3 class="section-title">Data Management</h3></div>
+        <div style="padding:22px;display:flex;gap:12px;flex-wrap:wrap">
+          <button class="btn btn-danger" onclick="App.clearAllJobs()">Clear All Jobs</button>
+          <button class="btn btn-danger" onclick="App.clearAllData()">Reset Everything</button>
+        </div>
+      </div>
+      <div class="section-card" style="animation-delay:.1s">
+        <div class="section-header"><h3 class="section-title">About</h3></div>
+        <div style="padding:22px;font-size:.85rem;color:var(--text-secondary);line-height:1.6">
+          <p><strong>TalentRadar v1.0.0</strong> — Single-file job feed aggregator.</p>
+          <p style="margin-top:8px">Aggregates RSS feeds, deduplicates listings, and exports clean data. All data stored locally in your browser via IndexedDB.</p>
+          <p style="margin-top:8px">For production use with many feeds, consider running behind a CORS proxy or with a backend server.</p>
+        </div>
+      </div>
+    `;
+  },
+
+  /* ── Modal & Form Handlers ── */
+
+  openModal(id){ document.getElementById(id).classList.add('open'); },
+  closeModal(id){ document.getElementById(id).classList.remove('open'); },
+
+  openAddFeed(){
+    document.getElementById('feedModalTitle').textContent = 'Add New Feed';
+    document.getElementById('feedSubmitBtn').textContent = 'Add Feed';
+    document.getElementById('feedEditId').value = '';
+    document.getElementById('feedForm').reset();
+    this.openModal('feedModal');
+  },
+
+  async openEditFeed(id){
+    const feed = await dbGet('feeds', id);
+    if(!feed) return;
+    document.getElementById('feedModalTitle').textContent = 'Edit Feed';
+    document.getElementById('feedSubmitBtn').textContent = 'Save Changes';
+    document.getElementById('feedEditId').value = id;
+    const form = document.getElementById('feedForm');
+    form.name.value = feed.name||'';
+    form.type.value = feed.type||'rss';
+    form.enabled.value = String(feed.enabled!==false);
+    form.url.value = feed.url||'';
+    form.targetTitles.value = (feed.targetTitles||[]).join(', ');
+    form.tags.value = (feed.tags||[]).join(', ');
+    this.openModal('feedModal');
+  },
+
+  async submitFeed(e){
+    e.preventDefault();
+    const form = e.target;
+    const editId = form.editId.value;
+    const feed = {
+      id: editId || form.name.value.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,''),
+      name: form.name.value.trim(),
+      type: form.type.value,
+      enabled: form.enabled.value === 'true',
+      url: form.url.value.trim(),
+      targetTitles: form.targetTitles.value.split(',').map(s=>s.trim()).filter(Boolean),
+      tags: form.tags.value.split(',').map(s=>s.trim()).filter(Boolean),
+    };
+    if(!editId){
+      const existing = await dbGet('feeds', feed.id);
+      if(existing){ this.toast('A feed with this ID already exists.','error'); return; }
+    }
+    await dbPut('feeds', feed);
+    await logActivity('info','feeds',`${editId?'Updated':'Added'} feed: ${feed.name}`);
+    this.closeModal('feedModal');
+    this.toast(`Feed ${editId?'updated':'added'} successfully.`,'success');
+    if(this.currentPage==='feeds') this.renderFeeds();
+  },
+
+  async toggleFeed(id, btn){
+    const feed = await dbGet('feeds', id);
+    if(!feed) return;
+    feed.enabled = !feed.enabled;
+    await dbPut('feeds', feed);
+    btn.classList.toggle('active', feed.enabled);
+    btn.classList.toggle('inactive', !feed.enabled);
+    this.toast(`Feed ${feed.enabled?'enabled':'disabled'}.`,'info');
+    await logActivity('info','feeds',`Feed ${feed.enabled?'enabled':'disabled'}: ${feed.name}`);
+  },
+
+  async deleteFeed(id){
+    const feed = await dbGet('feeds', id);
+    if(!feed) return;
+    if(!confirm(`Delete feed "${feed.name}"? This cannot be undone.`)) return;
+    await dbDelete('feeds', id);
+    await logActivity('info','feeds',`Deleted feed: ${feed.name}`);
+    this.toast('Feed deleted.','success');
+    if(this.currentPage==='feeds') this.renderFeeds();
+  },
+
+  async saveQuickSettings(e){
+    e.preventDefault();
+    const form = e.target;
+    await saveSettings({
+      autoInterval: parseInt(form.autoInterval.value)||0,
+      proxyUrl: form.proxyUrl.value.trim(),
+      webhookUrl: form.webhookUrl.value.trim(),
+    });
+    startScheduler();
+    this.closeModal('settingsModal');
+    this.toast('Settings saved.','success');
+    if(this.currentPage==='settings') this.renderSettings();
+    if(this.currentPage==='feeds') this.renderFeeds();
+  },
+
+  /* ── Actions ── */
+
+  async triggerScrape(){
+    const btn = document.getElementById('btnTrigger');
+    btn.classList.add('loading');
+    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><path d="M21 12a9 9 0 11-6.219-8.56"/></svg> Running...';
+    document.getElementById('statusText').textContent = 'Scraping...';
+    try{
+      const result = await runScrape();
+      this.toast(`Scrape complete: ${result.new} new jobs found.`,'success');
+    }catch(e){
+      this.toast('Scrape failed: '+e.message,'error');
+    }
+    btn.classList.remove('loading');
+    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> Run Scrape Now';
+    document.getElementById('statusText').textContent = settings.autoInterval>0 ? `Auto every ${settings.autoInterval}m` : 'System Online';
+    if(this.currentPage==='dashboard') this.renderDashboard();
+    if(this.currentPage==='jobs') this.renderJobs();
+    if(this.currentPage==='logs') this.renderLogs();
+  },
+
+  async exportCSV(){ await exportCSV(); },
+  async exportGoogleSheets(){ await exportGoogleSheets(); },
+
+  async clearAllJobs(){
+    if(!confirm('Delete all job listings? Feed configurations will be kept.')) return;
+    await dbClear('jobs');
+    await dbClear('hashes');
+    await dbClear('runs');
+    await logActivity('warning','system','All jobs and hashes cleared');
+    this.toast('All jobs cleared.','success');
+    if(this.currentPage==='settings') this.renderSettings();
+  },
+
+  async clearAllData(){
+    if(!confirm('Reset ALL data including feeds, jobs, logs, and settings? This cannot be undone.')) return;
+    await dbClear('jobs');
+    await dbClear('hashes');
+    await dbClear('feeds');
+    await dbClear('runs');
+    await dbClear('activity');
+    await dbClear('settings');
+    await loadSettings();
+    await seedDefaultFeeds();
+    await logActivity('warning','system','Full reset performed — default feeds restored');
+    this.toast('All data reset. Default feeds restored.','success');
+    this.navigate('dashboard');
+  },
+
+  /* ── Toast ── */
+
+  toast(message, type='info'){
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(()=>{ if(toast.parentNode) toast.parentNode.removeChild(toast); }, 4000);
+  },
+};
+
+// Expose App globally for onclick handlers
+window.App = App;
+
+/* ═══════════════════════════════════════════════
+   SECTION 13: Keyboard Shortcuts
+   ═══════════════════════════════════════════════ */
+
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){
+    document.querySelectorAll('.modal-overlay.open').forEach(m=>m.classList.remove('open'));
+  }
+  if((e.ctrlKey||e.metaKey) && e.key==='k'){
+    e.preventDefault();
+    if(App.currentPage!=='jobs') App.navigate('jobs');
+    setTimeout(()=>{ const inp=document.getElementById('jobSearchInput'); if(inp) inp.focus(); },100);
+  }
+});
+
+// Close modal on backdrop click
+document.addEventListener('click', e=>{
+  if(e.target.classList.contains('modal-overlay')){
+    e.target.classList.remove('open');
+  }
+});
+
+/* ═══════════════════════════════════════════════
+   SECTION 14: Initialization
+   ═══════════════════════════════════════════════ */
+
+async function init(){
+  try{
+    await openDB();
+    await loadSettings();
+    await seedDefaultFeeds();
+    startScheduler();
+    App.navigate('dashboard');
+    await logActivity('info','system','TalentRadar initialized');
+    console.log('TalentRadar initialized successfully.');
+  }catch(e){
+    console.error('Initialization error:', e);
+    document.getElementById('contentArea').innerHTML = `<div class="empty-state" style="padding:60px;font-size:1rem">Initialization error: ${esc(e.message)}. Please check browser console and ensure IndexedDB is available.</div>`;
+  }
+}
+
+// Populate settings modal when opened
+const origOpen = App.openModal.bind(App);
+App.openModal = function(id){
+  if(id==='settingsModal'){
+    document.getElementById('settingAutoInterval').value = settings.autoInterval||0;
+    document.getElementById('settingProxyUrl').value = settings.proxyUrl||'';
+    document.getElementById('settingWebhookUrl').value = settings.webhookUrl||'';
+  }
+  origOpen(id);
+};
+
+await init();
+
+})();
+</script>
+</body>
+</html>
